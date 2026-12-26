@@ -1,6 +1,8 @@
 use crate::Ternary;
 
 /// Measure effective signal-to-noise ratio of ternary decisions.
+///
+/// The measures that compare two signals give NaN if their lengths differ.
 pub struct SignalToNoise;
 
 impl SignalToNoise {
@@ -11,11 +13,15 @@ impl SignalToNoise {
 
     /// Measure the bit error rate (fraction of differing elements).
     pub fn error_rate(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
-        assert_eq!(clean.len(), noisy.len());
+        if clean.len() != noisy.len() {
+            return f64::NAN;
+        }
         if clean.is_empty() {
             return 0.0;
         }
-        let errors = clean.iter().zip(noisy.iter())
+        let errors = clean
+            .iter()
+            .zip(noisy.iter())
             .filter(|(c, n)| c != n)
             .count();
         errors as f64 / clean.len() as f64
@@ -23,11 +29,15 @@ impl SignalToNoise {
 
     /// Measure the mean squared error between clean and noisy.
     pub fn mse(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
-        assert_eq!(clean.len(), noisy.len());
+        if clean.len() != noisy.len() {
+            return f64::NAN;
+        }
         if clean.is_empty() {
             return 0.0;
         }
-        let sum_sq: f64 = clean.iter().zip(noisy.iter())
+        let sum_sq: f64 = clean
+            .iter()
+            .zip(noisy.iter())
             .map(|(c, n)| ((c.value() - n.value()) as f64).powi(2))
             .sum();
         sum_sq / clean.len() as f64
@@ -38,19 +48,27 @@ impl SignalToNoise {
         if signal.is_empty() {
             return 0.0;
         }
-        signal.iter()
+        signal
+            .iter()
             .map(|t| (t.value() as f64).powi(2))
-            .sum::<f64>() / signal.len() as f64
+            .sum::<f64>()
+            / signal.len() as f64
     }
 
     /// Noise power (difference between clean and noisy).
     pub fn noise_power(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
+        if clean.len() != noisy.len() {
+            return f64::NAN;
+        }
         if clean.is_empty() {
             return 0.0;
         }
-        clean.iter().zip(noisy.iter())
+        clean
+            .iter()
+            .zip(noisy.iter())
             .map(|(c, n)| ((c.value() - n.value()) as f64).powi(2))
-            .sum::<f64>() / clean.len() as f64
+            .sum::<f64>()
+            / clean.len() as f64
     }
 
     /// Peak signal-to-noise ratio (PSNR) — max possible MSE is 4 (distance -1 to +1 = 2, squared = 4).

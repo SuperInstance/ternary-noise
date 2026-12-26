@@ -1,4 +1,4 @@
-use crate::{Ternary, NoiseModel, NoiseModelType, NoisyEnvironment};
+use crate::{NoiseModel, NoiseModelType, NoisyEnvironment, Ternary};
 
 /// Conservation law checks for ternary systems.
 #[derive(Debug, Clone)]
@@ -32,6 +32,9 @@ impl ConservationState {
 
     /// Check if sum is conserved (within tolerance).
     pub fn sum_conserved(&self, reference: &ConservationState, tolerance: f64) -> bool {
+        if tolerance.is_nan() {
+            return false;
+        }
         if reference.energy == 0 {
             return self.energy == 0;
         }
@@ -66,29 +69,39 @@ impl ConservationState {
 pub struct ConservationBreakpoint;
 
 impl ConservationBreakpoint {
-    /// Binary search for the SNR where conservation breaks.
-    /// Returns the approximate SNR (dB) at which conservation fails.
+    /// Walk down from 60 dB to the first SNR where a law fails, and return the
+    /// lowest SNR above it where all still hold.
+    ///
+    /// Sum conservation can fail and then hold again as noise grows, so this
+    /// scans in 0.1 dB steps and then bisects; a failure narrower than a step
+    /// can be missed. Returns 60 if the laws fail at 60 dB, -40 if they never
+    /// fail, and NaN if `tolerance` is NaN. Costs about 1,000 passes over `clean`.
     pub fn find(clean: &[Ternary], noise_type: NoiseModelType, tolerance: f64) -> f64 {
-        let reference = ConservationState::from_slice(clean);
-        let mut high_snr = 60.0;
-        let mut low_snr = -40.0;
-
-        for _ in 0..50 {
-            let mid = (high_snr + low_snr) / 2.0;
-            let model = Self::make_model(noise_type, 42);
-            let mut env = NoisyEnvironment::new(model, mid);
-            let noisy = env.inject(clean);
-            let state = ConservationState::from_slice(&noisy);
-
-            if state.all_conserved(&reference, tolerance) {
-                low_snr = mid; // still conserved, push lower
-            } else {
-                high_snr = mid; // broken, push higher
-            }
+        if tolerance.is_nan() {
+            return f64::NAN;
         }
-
-        // Return the breakpoint (where it starts failing)
-        low_snr
+        let holds = |snr| Self::check_at_snr(clean, noise_type, snr, tolerance, 42);
+        if !holds(60.0) {
+            return 60.0;
+        }
+        let mut good = 60.0;
+        for step in 1..=1000 {
+            let mut bad = 60.0 - step as f64 * 0.1;
+            if holds(bad) {
+                good = bad;
+                continue;
+            }
+            for _ in 0..20 {
+                let mid = (good + bad) / 2.0;
+                if holds(mid) {
+                    good = mid;
+                } else {
+                    bad = mid;
+                }
+            }
+            return good;
+        }
+        -40.0
     }
 
     /// Check if conservation holds at a given SNR.
@@ -99,6 +112,9 @@ impl ConservationBreakpoint {
         tolerance: f64,
         seed: u64,
     ) -> bool {
+        if snr_db.is_nan() {
+            return false;
+        }
         let reference = ConservationState::from_slice(clean);
         let model = Self::make_model(noise_type, seed);
         let mut env = NoisyEnvironment::new(model, snr_db);
@@ -123,9 +139,15 @@ impl ConservationBreakpoint {
 
         ConservationReport {
             snr_db,
-            sum_conserved: state.sum_conserved(&reference, tolerance),
-            energy_conserved: state.energy_conserved(&reference, tolerance),
-            sign_balance_conserved: state.sign_balance_conserved(&reference, tolerance),
+            sum_conserved: !snr_db.is_nan()
+                && !tolerance.is_nan()
+                && state.sum_conserved(&reference, tolerance),
+            energy_conserved: !snr_db.is_nan()
+                && !tolerance.is_nan()
+                && state.energy_conserved(&reference, tolerance),
+            sign_balance_conserved: !snr_db.is_nan()
+                && !tolerance.is_nan()
+                && state.sign_balance_conserved(&reference, tolerance),
             reference_sum: reference.sum,
             noisy_sum: state.sum,
             reference_energy: reference.energy,
@@ -191,13 +213,25 @@ mod tests {
     #[test]
     fn conservation_holds_at_high_snr() {
         let clean = balanced_signal();
-        assert!(ConservationBreakpoint::check_at_snr(&clean, NoiseModelType::Gaussian, 50.0, 0.2, 42));
+        assert!(ConservationBreakpoint::check_at_snr(
+            &clean,
+            NoiseModelType::Gaussian,
+            50.0,
+            0.2,
+            42
+        ));
     }
 
     #[test]
     fn conservation_breaks_at_low_snr() {
         let clean = balanced_signal();
-        assert!(!ConservationBreakpoint::check_at_snr(&clean, NoiseModelType::Gaussian, -30.0, 0.05, 42));
+        assert!(!ConservationBreakpoint::check_at_snr(
+            &clean,
+            NoiseModelType::Gaussian,
+            -30.0,
+            0.05,
+            42
+        ));
     }
 
     #[test]

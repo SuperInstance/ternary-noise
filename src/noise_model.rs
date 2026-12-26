@@ -30,6 +30,15 @@ impl Rng {
         x
     }
 
+    /// Like `new`, with 0 (which xorshift cannot use) replaced by a fixed seed.
+    fn seeded(seed: u64) -> Self {
+        Self::new(if seed == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            seed
+        })
+    }
+
     /// Uniform f64 in [0, 1).
     fn next_f64(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
@@ -39,8 +48,8 @@ impl Rng {
     fn next_normal(&mut self) -> f64 {
         let u1 = self.next_f64().max(1e-15);
         let u2 = self.next_f64();
-        let z = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
-        z
+
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
     }
 }
 
@@ -56,10 +65,11 @@ pub struct NoiseModel {
 }
 
 impl NoiseModel {
+    /// Every constructor accepts any seed; 0 is replaced by a fixed one.
     pub fn gaussian(seed: u64) -> Self {
         NoiseModel {
             model_type: NoiseModelType::Gaussian,
-            rng: Rng::new(seed),
+            rng: Rng::seeded(seed),
             impulse_prob: 0.0,
             struct_corr_len: 1,
         }
@@ -68,7 +78,7 @@ impl NoiseModel {
     pub fn uniform(seed: u64) -> Self {
         NoiseModel {
             model_type: NoiseModelType::Uniform,
-            rng: Rng::new(seed),
+            rng: Rng::seeded(seed),
             impulse_prob: 0.0,
             struct_corr_len: 1,
         }
@@ -77,7 +87,7 @@ impl NoiseModel {
     pub fn impulse(seed: u64, prob: f64) -> Self {
         NoiseModel {
             model_type: NoiseModelType::Impulse,
-            rng: Rng::new(seed),
+            rng: Rng::seeded(seed),
             impulse_prob: prob,
             struct_corr_len: 1,
         }
@@ -86,7 +96,7 @@ impl NoiseModel {
     pub fn structured(seed: u64, correlation_len: usize) -> Self {
         NoiseModel {
             model_type: NoiseModelType::Structured,
-            rng: Rng::new(seed),
+            rng: Rng::seeded(seed),
             impulse_prob: 0.0,
             struct_corr_len: correlation_len.max(1),
         }
@@ -100,20 +110,20 @@ impl NoiseModel {
                 let n = self.rng.next_normal();
                 (n / 3.0).clamp(-1.0, 1.0)
             }
-            NoiseModelType::Uniform => {
-                2.0 * self.rng.next_f64() - 1.0
-            }
+            NoiseModelType::Uniform => 2.0 * self.rng.next_f64() - 1.0,
             NoiseModelType::Impulse => {
                 if self.rng.next_f64() < self.impulse_prob {
                     // Large jump: pick -1 or +1
-                    if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 }
+                    if self.rng.next_f64() < 0.5 {
+                        -1.0
+                    } else {
+                        1.0
+                    }
                 } else {
                     0.0
                 }
             }
-            NoiseModelType::Structured => {
-                2.0 * self.rng.next_f64() - 1.0
-            }
+            NoiseModelType::Structured => 2.0 * self.rng.next_f64() - 1.0,
         };
         raw * strength
     }
@@ -139,7 +149,7 @@ impl NoiseModel {
         if len == 0 {
             return result;
         }
-        let corr = self.struct_corr_len.min(len);
+        let corr = self.struct_corr_len.clamp(1, len);
         let mut i = 0;
         while i < len {
             // Generate one noise sample for the whole correlated block
@@ -178,7 +188,7 @@ mod tests {
         let mut model = NoiseModel::gaussian(42);
         for _ in 0..100 {
             let v = model.noise_sample(1.0);
-            assert!(v >= -1.0 && v <= 1.0, "noise out of range: {}", v);
+            assert!((-1.0..=1.0).contains(&v), "noise out of range: {}", v);
         }
     }
 
@@ -187,7 +197,7 @@ mod tests {
         let mut model = NoiseModel::uniform(42);
         for _ in 0..100 {
             let v = model.noise_sample(1.0);
-            assert!(v >= -1.0 && v <= 1.0);
+            assert!((-1.0..=1.0).contains(&v));
         }
     }
 
@@ -197,7 +207,9 @@ mod tests {
         let mut hits = 0i32;
         for _ in 0..1000 {
             let v = model.noise_sample(1.0);
-            if v != 0.0 { hits += 1; }
+            if v != 0.0 {
+                hits += 1;
+            }
         }
         // Should be roughly 10% hits — allow wide margin
         assert!(hits > 50 && hits < 200, "impulse hits: {}", hits);

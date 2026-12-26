@@ -10,9 +10,16 @@ This crate provides the experimental framework to answer that question rigorousl
 
 - **Noise injection** at controlled SNR levels (dB)
 - **Conservation monitoring**: track sum, energy, and sign-balance invariants
-- **Breakpoint detection**: binary search for the exact SNR where invariants fail
+- **Breakpoint detection**: find the SNR where invariants first fail
 - **Tolerance profiling**: sweep SNR to build fitness-vs-noise curves
 - **Denoising**: majority and median filters to recover clean signals
+
+## Install
+
+```toml
+[dependencies]
+ternary-noise = "0.2"
+```
 
 ## How It Works
 
@@ -53,19 +60,21 @@ A conservation law holds within tolerance $\epsilon$ if $|S_{\text{noisy}} - S_{
 
 ### Breakpoint Detection
 
-Binary search over SNR ∈ [-40, +60] dB. At each step:
-1. Inject noise at midpoint SNR
-2. Check all conservation laws
-3. If conserved: search lower (push toward failure)
-4. If broken: search higher (find the boundary)
+Walk SNR down from +60 dB towards -40 dB, injecting noise with a fixed seed and checking all conservation laws. Return the lowest SNR reached before the first failure.
 
-**Complexity:** $O(n \log(\text{SNR range}))$ — 50 iterations suffice for < 0.1 dB precision.
+Sum conservation can fail and recover as noise grows, so a plain binary search is not enough. The scan uses 0.1 dB steps and then bisects. A failure narrower than one step can be missed.
+
+**Complexity:** about 1,000 passes over the vector.
 
 ### Denoising
 
-- **Majority filter** (window $w$): replace each element with the most common value in its window. Removes impulse noise. O($n \cdot w$).
-- **Median filter**: replace with the median of the window. Preserves edges better. O($n \cdot w \log w$).
-- **Multi-pass**: apply majority filter $k$ times for progressively smoother output.
+- **Majority filter** (window $w$): replace each element with the most common value in its window. A tie keeps the centre value if it is among the winners, else gives 0. Removes impulse noise. O($n$).
+- **Median filter**: replace with the median of the window. At an end, where the window has even length, the centre is kept if it lies between the two middle values. O($n$).
+- **Multi-pass**: apply majority filter $k$ times, stopping once nothing changes (at most 1,000 passes).
+
+### Odd inputs
+
+Unequal lengths give NaN. A NaN SNR, tolerance or threshold never passes. Seed 0 is replaced by a fixed seed. `sweep` takes at most 100,000 steps.
 
 ## Quick Start
 
@@ -100,7 +109,7 @@ let psnr = SignalToNoise::psnr(&clean, &noisy);
 | `Ternary` | Core ternary enum: `Neg`, `Zero`, `Pos` |
 | `NoiseModel::gaussian/uniform/impulse/structured(seed, ...)` | Configurable noise generator |
 | `NoisyEnvironment::new(model, snr_db)` | Environment that injects noise at target SNR |
-| `ConservationBreakpoint::find(clean, noise_type, tol)` | Binary search for conservation failure SNR |
+| `ConservationBreakpoint::find(clean, noise_type, tol)` | SNR where conservation first fails |
 | `ConservationBreakpoint::report(clean, noise_type, snr_db, tol, seed)` | Detailed conservation status report |
 | `NoiseToleranceTest::sweep(...)` | SNR sweep returning fitness at each level |
 | `NoiseToleranceTest::find_tolerance(...)` | Binary search for fitness-threshold SNR |
@@ -110,8 +119,6 @@ let psnr = SignalToNoise::psnr(&clean, &noisy);
 ## Architecture Notes
 
 Noise directly attacks the **γ + η = C** conservation identity. Gaussian noise randomly converts between γ (positive), η (negative), and neutral populations — at low SNR, the conversion rate exceeds the system's ability to maintain the conserved total $C$. The breakpoint SNR is the critical noise level where the conservation law transitions from holding (ordered regime) to failing (disordered regime).
-
-The impulse model is the most destructive per-decibel because it directly injects ±1 values that maximize $|t' - t|$. Structured noise is insidious because correlated blocks can shift the sign balance without triggering sum-conservation violations.
 
 ## References
 
