@@ -36,8 +36,13 @@ impl NoisyEnvironment {
 }
 
 /// Measure actual SNR of a noisy signal relative to clean.
+///
+/// `+inf` with no error, `-inf` if `clean` is all zero and there is error,
+/// NaN if the lengths differ.
 pub fn measure_snr(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
-    assert_eq!(clean.len(), noisy.len(), "signal lengths must match");
+    if clean.len() != noisy.len() {
+        return f64::NAN;
+    }
     if clean.is_empty() {
         return f64::INFINITY;
     }
@@ -65,7 +70,6 @@ pub fn measure_snr(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::noise_model::NoiseModelType;
 
     #[test]
     fn noise_strength_high_snr() {

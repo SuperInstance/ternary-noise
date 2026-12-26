@@ -15,13 +15,9 @@ impl Ternary {
         }
     }
 
+    /// -1, 0 or 1. Values outside that range give the nearest of the three.
     pub fn from_value(v: i8) -> Self {
-        match v {
-            -1 => Ternary::Neg,
-            0 => Ternary::Zero,
-            1 => Ternary::Pos,
-            _ => panic!("Ternary value must be -1, 0, or 1, got {}", v),
-        }
+        Self::clamp(v)
     }
 
     pub fn clamp(v: i8) -> Self {
@@ -62,9 +58,8 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
     fn from_value_invalid() {
-        Ternary::from_value(2);
+        assert_eq!(Ternary::from_value(2), Ternary::Pos);
     }
 
     #[test]
