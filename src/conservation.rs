@@ -1,4 +1,4 @@
-use crate::{Ternary, NoiseModel, NoiseModelType, NoisyEnvironment};
+use crate::{NoiseModel, NoiseModelType, NoisyEnvironment, Ternary};
 
 /// Conservation law checks for ternary systems.
 #[derive(Debug, Clone)]
@@ -191,13 +191,25 @@ mod tests {
     #[test]
     fn conservation_holds_at_high_snr() {
         let clean = balanced_signal();
-        assert!(ConservationBreakpoint::check_at_snr(&clean, NoiseModelType::Gaussian, 50.0, 0.2, 42));
+        assert!(ConservationBreakpoint::check_at_snr(
+            &clean,
+            NoiseModelType::Gaussian,
+            50.0,
+            0.2,
+            42
+        ));
     }
 
     #[test]
     fn conservation_breaks_at_low_snr() {
         let clean = balanced_signal();
-        assert!(!ConservationBreakpoint::check_at_snr(&clean, NoiseModelType::Gaussian, -30.0, 0.05, 42));
+        assert!(!ConservationBreakpoint::check_at_snr(
+            &clean,
+            NoiseModelType::Gaussian,
+            -30.0,
+            0.05,
+            42
+        ));
     }
 
     #[test]

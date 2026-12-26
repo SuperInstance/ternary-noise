@@ -9,7 +9,10 @@ pub struct NoisyEnvironment {
 
 impl NoisyEnvironment {
     pub fn new(noise_model: NoiseModel, snr_db: f64) -> Self {
-        NoisyEnvironment { noise_model, snr_db }
+        NoisyEnvironment {
+            noise_model,
+            snr_db,
+        }
     }
 
     /// Convert SNR in dB to a noise strength parameter.
@@ -39,13 +42,18 @@ pub fn measure_snr(clean: &[Ternary], noisy: &[Ternary]) -> f64 {
         return f64::INFINITY;
     }
 
-    let signal_power: f64 = clean.iter()
+    let signal_power: f64 = clean
+        .iter()
         .map(|t| (t.value() as f64).powi(2))
-        .sum::<f64>() / clean.len() as f64;
+        .sum::<f64>()
+        / clean.len() as f64;
 
-    let noise_power: f64 = clean.iter().zip(noisy.iter())
+    let noise_power: f64 = clean
+        .iter()
+        .zip(noisy.iter())
         .map(|(c, n)| ((c.value() - n.value()) as f64).powi(2))
-        .sum::<f64>() / clean.len() as f64;
+        .sum::<f64>()
+        / clean.len() as f64;
 
     if noise_power < 1e-15 {
         return f64::INFINITY;

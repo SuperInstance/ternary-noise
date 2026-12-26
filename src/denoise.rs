@@ -7,7 +7,10 @@ impl DenoisingStrategy {
     /// Apply a majority filter with the given window size (must be odd).
     /// Each element is replaced by the majority vote of its window.
     pub fn majority_filter(signal: &[Ternary], window_size: usize) -> Vec<Ternary> {
-        assert!(window_size > 0 && window_size % 2 == 1, "window size must be odd and positive");
+        assert!(
+            window_size > 0 && window_size % 2 == 1,
+            "window size must be odd and positive"
+        );
         if signal.is_empty() {
             return Vec::new();
         }
@@ -46,7 +49,10 @@ impl DenoisingStrategy {
     /// Apply a median filter with the given window size (must be odd).
     /// Each element is replaced by the median of its window.
     pub fn median_filter(signal: &[Ternary], window_size: usize) -> Vec<Ternary> {
-        assert!(window_size > 0 && window_size % 2 == 1, "window size must be odd and positive");
+        assert!(
+            window_size > 0 && window_size % 2 == 1,
+            "window size must be odd and positive"
+        );
         if signal.is_empty() {
             return Vec::new();
         }
@@ -58,10 +64,7 @@ impl DenoisingStrategy {
             let start = i.saturating_sub(half);
             let end = (i + half + 1).min(signal.len());
 
-            let mut values: Vec<i8> = signal[start..end]
-                .iter()
-                .map(|t| t.value())
-                .collect();
+            let mut values: Vec<i8> = signal[start..end].iter().map(|t| t.value()).collect();
             values.sort();
 
             let median = values[values.len() / 2];
@@ -72,7 +75,11 @@ impl DenoisingStrategy {
     }
 
     /// Apply multiple passes of majority filter.
-    pub fn majority_multi_pass(signal: &[Ternary], window_size: usize, passes: usize) -> Vec<Ternary> {
+    pub fn majority_multi_pass(
+        signal: &[Ternary],
+        window_size: usize,
+        passes: usize,
+    ) -> Vec<Ternary> {
         let mut current = signal.to_vec();
         for _ in 0..passes {
             current = Self::majority_filter(&current, window_size);
@@ -96,7 +103,11 @@ mod tests {
     fn majority_filter_removes_impulse() {
         // Single impulse in constant signal
         let signal = vec![
-            Ternary::Pos, Ternary::Pos, Ternary::Neg, Ternary::Pos, Ternary::Pos,
+            Ternary::Pos,
+            Ternary::Pos,
+            Ternary::Neg,
+            Ternary::Pos,
+            Ternary::Pos,
         ];
         let filtered = DenoisingStrategy::majority_filter(&signal, 3);
         assert_eq!(filtered[2], Ternary::Pos);
@@ -105,7 +116,11 @@ mod tests {
     #[test]
     fn median_filter_preserves_step() {
         let signal = vec![
-            Ternary::Neg, Ternary::Neg, Ternary::Pos, Ternary::Pos, Ternary::Pos,
+            Ternary::Neg,
+            Ternary::Neg,
+            Ternary::Pos,
+            Ternary::Pos,
+            Ternary::Pos,
         ];
         let filtered = DenoisingStrategy::median_filter(&signal, 3);
         // Edges should stay, center should be Pos

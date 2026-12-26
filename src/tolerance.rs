@@ -1,4 +1,4 @@
-use crate::{Ternary, NoiseModel, NoiseModelType, NoisyEnvironment, noisy_env::measure_snr};
+use crate::{noisy_env::measure_snr, NoiseModel, NoiseModelType, NoisyEnvironment, Ternary};
 
 /// Result of a noise tolerance test at a specific SNR.
 #[derive(Debug, Clone)]
@@ -15,7 +15,12 @@ pub struct NoiseToleranceTest;
 
 impl NoiseToleranceTest {
     /// Run a single test at a given SNR and return fitness metrics.
-    pub fn test(clean: &[Ternary], noise_type: NoiseModelType, snr_db: f64, seed: u64) -> ToleranceResult {
+    pub fn test(
+        clean: &[Ternary],
+        noise_type: NoiseModelType,
+        snr_db: f64,
+        seed: u64,
+    ) -> ToleranceResult {
         let model = Self::make_model(noise_type, seed);
         let mut env = NoisyEnvironment::new(model, snr_db);
         let noisy = env.inject(clean);
@@ -77,7 +82,9 @@ impl NoiseToleranceTest {
         if clean.is_empty() {
             return 1.0;
         }
-        let matches = clean.iter().zip(noisy.iter())
+        let matches = clean
+            .iter()
+            .zip(noisy.iter())
             .filter(|(c, n)| c == n)
             .count();
         matches as f64 / clean.len() as f64
@@ -102,35 +109,54 @@ mod tests {
     use super::*;
 
     fn sample_signal() -> Vec<Ternary> {
-        [Ternary::Pos, Ternary::Zero, Ternary::Neg, Ternary::Pos, Ternary::Zero]
-            .into_iter().cycle().take(100).collect()
+        [
+            Ternary::Pos,
+            Ternary::Zero,
+            Ternary::Neg,
+            Ternary::Pos,
+            Ternary::Zero,
+        ]
+        .into_iter()
+        .cycle()
+        .take(100)
+        .collect()
     }
 
     #[test]
     fn test_high_snr_high_fitness() {
         let clean = sample_signal();
         let result = NoiseToleranceTest::test(&clean, NoiseModelType::Gaussian, 40.0, 42);
-        assert!(result.fitness > 0.9, "fitness at 40 dB should be high: {}", result.fitness);
+        assert!(
+            result.fitness > 0.9,
+            "fitness at 40 dB should be high: {}",
+            result.fitness
+        );
     }
 
     #[test]
     fn test_low_snr_low_fitness() {
         let clean = sample_signal();
         let result = NoiseToleranceTest::test(&clean, NoiseModelType::Gaussian, -20.0, 42);
-        assert!(result.fitness < 0.6, "fitness at -20 dB should be low: {}", result.fitness);
+        assert!(
+            result.fitness < 0.6,
+            "fitness at -20 dB should be low: {}",
+            result.fitness
+        );
     }
 
     #[test]
     fn sweep_returns_correct_count() {
         let clean = sample_signal();
-        let results = NoiseToleranceTest::sweep(&clean, NoiseModelType::Uniform, 30.0, -10.0, 8, 42);
+        let results =
+            NoiseToleranceTest::sweep(&clean, NoiseModelType::Uniform, 30.0, -10.0, 8, 42);
         assert_eq!(results.len(), 9); // steps + 1
     }
 
     #[test]
     fn sweep_fitness_decreases() {
         let clean = sample_signal();
-        let results = NoiseToleranceTest::sweep(&clean, NoiseModelType::Uniform, 30.0, -10.0, 8, 42);
+        let results =
+            NoiseToleranceTest::sweep(&clean, NoiseModelType::Uniform, 30.0, -10.0, 8, 42);
         let first = results.first().unwrap().fitness;
         let last = results.last().unwrap().fitness;
         assert!(first >= last, "fitness should decrease with lower SNR");
@@ -140,6 +166,10 @@ mod tests {
     fn find_tolerance_returns_reasonable_snr() {
         let clean = sample_signal();
         let snr = NoiseToleranceTest::find_tolerance(&clean, NoiseModelType::Gaussian, 0.8, 42);
-        assert!(snr > -30.0 && snr < 50.0, "tolerance SNR out of range: {}", snr);
+        assert!(
+            snr > -30.0 && snr < 50.0,
+            "tolerance SNR out of range: {}",
+            snr
+        );
     }
 }

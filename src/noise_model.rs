@@ -100,20 +100,20 @@ impl NoiseModel {
                 let n = self.rng.next_normal();
                 (n / 3.0).clamp(-1.0, 1.0)
             }
-            NoiseModelType::Uniform => {
-                2.0 * self.rng.next_f64() - 1.0
-            }
+            NoiseModelType::Uniform => 2.0 * self.rng.next_f64() - 1.0,
             NoiseModelType::Impulse => {
                 if self.rng.next_f64() < self.impulse_prob {
                     // Large jump: pick -1 or +1
-                    if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 }
+                    if self.rng.next_f64() < 0.5 {
+                        -1.0
+                    } else {
+                        1.0
+                    }
                 } else {
                     0.0
                 }
             }
-            NoiseModelType::Structured => {
-                2.0 * self.rng.next_f64() - 1.0
-            }
+            NoiseModelType::Structured => 2.0 * self.rng.next_f64() - 1.0,
         };
         raw * strength
     }
@@ -197,7 +197,9 @@ mod tests {
         let mut hits = 0i32;
         for _ in 0..1000 {
             let v = model.noise_sample(1.0);
-            if v != 0.0 { hits += 1; }
+            if v != 0.0 {
+                hits += 1;
+            }
         }
         // Should be roughly 10% hits — allow wide margin
         assert!(hits > 50 && hits < 200, "impulse hits: {}", hits);
